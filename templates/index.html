@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VOXLENS — Audio Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #080A0F;
+      --surface: #0F1218;
+      --surface2: #161B24;
+      --border: #1E2535;
+      --accent: #00E5FF;
+      --accent2: #FF3D71;
+      --accent3: #A259FF;
+      --text: #E8EDF5;
+      --muted: #5A6478;
+      --success: #00E096;
+      --warning: #FFAA00;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ─── NOISE OVERLAY ─── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.4;
+    }
+
+    /* ─── AMBIENT BLOBS ─── */
+    .ambient {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(120px);
+      pointer-events: none;
+      z-index: 0;
+      animation: pulse 8s ease-in-out infinite alternate;
+    }
+    .ambient-1 { width: 500px; height: 500px; background: rgba(0,229,255,0.06); top: -150px; right: -100px; }
+    .ambient-2 { width: 400px; height: 400px; background: rgba(162,89,255,0.07); bottom: -100px; left: -100px; animation-delay: -4s; }
+    @keyframes pulse { 0% { opacity: 0.5; transform: scale(1); } 100% { opacity: 1; transform: scale(1.2); } }
+
+    /* ─── MAIN LAYOUT ─── */
+    .wrapper {
+      position: relative;
+      z-index: 1;
+      max-width: 1000px;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+    }
+
+    /* ─── HEADER ─── */
+    header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 64px;
+      animation: fadeDown 0.6s ease both;
+    }
+    .logo {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .logo-mark {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      color: var(--text);
+    }
+    .logo-mark span { color: var(--accent); }
+    .logo-sub {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .header-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      padding: 6px 12px;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      color: var(--muted);
+      letter-spacing: 1.5px;
+    }
+    .header-badge .dot {
+      display: inline-block;
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--success);
+      margin-right: 6px;
+      animation: blink 2s ease infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    /* ─── HERO ─── */
+    .hero {
+      text-align: center;
+      margin-bottom: 64px;
+      animation: fadeUp 0.7s ease 0.1s both;
+    }
+    .hero h1 {
+      font-size: clamp(42px, 8vw, 80px);
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -2px;
+      margin-bottom: 20px;
+    }
+    .hero h1 .line1 { display: block; }
+    .hero h1 .line2 {
+      display: block;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent3) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .hero p {
+      font-size: 16px;
+      color: var(--muted);
+      max-width: 480px;
+      margin: 0 auto;
+      line-height: 1.7;
+      font-weight: 400;
+    }
+
+    /* ─── UPLOAD CARD ─── */
+    .upload-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 48px;
+      margin-bottom: 32px;
+      animation: fadeUp 0.7s ease 0.2s both;
+      transition: border-color 0.3s;
+    }
+    .upload-card:hover { border-color: rgba(0,229,255,0.2); }
+
+    /* Drop Zone */
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: 14px;
+      padding: 56px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      position: relative;
+      overflow: hidden;
+    }
+    .drop-zone::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at center, rgba(0,229,255,0.04) 0%, transparent 70%);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: var(--accent);
+      background: rgba(0,229,255,0.03);
+    }
+    .drop-zone:hover::before, .drop-zone.dragover::before { opacity: 1; }
+
+    .drop-icon {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 20px;
+      position: relative;
+    }
+    .drop-icon svg { width: 64px; height: 64px; }
+    .drop-icon .ring {
+      position: absolute;
+      inset: -12px;
+      border-radius: 50%;
+      border: 1px solid rgba(0,229,255,0.2);
+      animation: ringPulse 2.5s ease-in-out infinite;
+    }
+    .drop-icon .ring:nth-child(2) { inset: -24px; animation-delay: 0.5s; opacity: 0.5; }
+    @keyframes ringPulse { 0%,100%{transform:scale(1);opacity:0.4} 50%{transform:scale(1.05);opacity:0.8} }
+
+    .drop-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .drop-sub {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 0.5px;
+    }
+    .drop-formats {
+      margin-top: 16px;
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .format-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      letter-spacing: 1px;
+    }
+    #file-input { display: none; }
+
+    /* File selected state */
+    .file-preview {
+      display: none;
+      align-items: center;
+      gap: 16px;
+      padding: 16px 20px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-top: 20px;
+    }
+    .file-preview.visible { display: flex; }
+    .file-icon-sm {
+      width: 40px; height: 40px;
+      border-radius: 8px;
+      background: rgba(0,229,255,0.1);
+      border: 1px solid rgba(0,229,255,0.2);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .file-info { flex: 1; min-width: 0; }
+    .file-name {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .file-size {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .remove-btn {
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-family: 'Syne', sans-serif;
+      transition: all 0.2s;
+    }
+    .remove-btn:hover { border-color: var(--accent2); color: var(--accent2); }
+
+    /* Submit Button */
+    .btn-analyze {
+      width: 100%;
+      margin-top: 24px;
+      padding: 18px;
+      border: none;
+      border-radius: 12px;
+      font-family: 'Syne', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.25s;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent3) 100%);
+      color: #080A0F;
+    }
+    .btn-analyze::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, var(--accent3) 0%, var(--accent) 100%);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .btn-analyze:hover::before { opacity: 1; }
+    .btn-analyze:disabled {
+      background: var(--surface2);
+      color: var(--muted);
+      cursor: not-allowed;
+    }
+    .btn-analyze:disabled::before { display: none; }
+    .btn-text { position: relative; z-index: 1; }
+
+    /* ─── LOADING STATE ─── */
+    .loading-overlay {
+      display: none;
+      text-align: center;
+      padding: 48px 24px;
+      animation: fadeUp 0.4s ease both;
+    }
+    .loading-overlay.active { display: block; }
+
+    .waveform {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 48px;
+      margin-bottom: 24px;
+    }
+    .wave-bar {
+      width: 4px;
+      border-radius: 4px;
+      background: var(--accent);
+      animation: wave 1.2s ease-in-out infinite;
+    }
+    .wave-bar:nth-child(1) { animation-delay: 0s; height: 20px; }
+    .wave-bar:nth-child(2) { animation-delay: 0.1s; height: 35px; }
+    .wave-bar:nth-child(3) { animation-delay: 0.2s; height: 48px; }
+    .wave-bar:nth-child(4) { animation-delay: 0.3s; height: 28px; }
+    .wave-bar:nth-child(5) { animation-delay: 0.4s; height: 40px; }
+    .wave-bar:nth-child(6) { animation-delay: 0.3s; height: 28px; }
+    .wave-bar:nth-child(7) { animation-delay: 0.2s; height: 48px; }
+    .wave-bar:nth-child(8) { animation-delay: 0.1s; height: 35px; }
+    .wave-bar:nth-child(9) { animation-delay: 0s; height: 20px; }
+    @keyframes wave {
+      0%,100% { transform: scaleY(0.3); opacity: 0.5; }
+      50% { transform: scaleY(1); opacity: 1; }
+    }
+
+    .loading-stage {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      color: var(--accent);
+      letter-spacing: 1px;
+      margin-bottom: 8px;
+    }
+    .loading-sub {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .progress-track {
+      width: 240px;
+      height: 2px;
+      background: var(--border);
+      border-radius: 2px;
+      margin: 20px auto 0;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent3));
+      border-radius: 2px;
+      animation: progressScan 2s ease-in-out infinite;
+      width: 40%;
+    }
+    @keyframes progressScan { 0%{margin-left:-40%} 100%{margin-left:100%} }
+
+    /* ─── RESULTS ─── */
+    #results { display: none; animation: fadeUp 0.5s ease both; }
+    #results.visible { display: block; }
+
+    .results-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 28px;
+      flex-wrap: gap;
+      gap: 12px;
+    }
+    .results-title {
+      font-size: 13px;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--muted);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+    .results-actions { display: flex; gap: 8px; }
+    .action-btn {
+      font-family: 'Syne', sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: none;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.2s;
+      letter-spacing: 0.5px;
+    }
+    .action-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .action-btn.primary { border-color: var(--accent); color: var(--accent); background: rgba(0,229,255,0.06); }
+
+    /* Stats Row */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px;
+      transition: border-color 0.2s;
+    }
+    .stat-card:hover { border-color: rgba(0,229,255,0.25); }
+    .stat-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    .stat-value {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      color: var(--text);
+    }
+    .stat-value.accent { color: var(--accent); }
+
+    /* Sentiment Card */
+    .sentiment-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .sentiment-indicator {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 28px;
+      position: relative;
+    }
+    .sentiment-indicator.positive { background: rgba(0,224,150,0.1); border: 2px solid rgba(0,224,150,0.3); }
+    .sentiment-indicator.negative { background: rgba(255,61,113,0.1); border: 2px solid rgba(255,61,113,0.3); }
+    .sentiment-content { flex: 1; }
+    .sentiment-label-text {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      margin-bottom: 6px;
+    }
+    .sentiment-label-text.positive { color: var(--success); }
+    .sentiment-label-text.negative { color: var(--accent2); }
+    .sentiment-desc { font-size: 13px; color: var(--muted); line-height: 1.6; }
+    .confidence-bar-wrap { margin-top: 12px; }
+    .confidence-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .confidence-bar {
+      height: 4px;
+      background: var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .confidence-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 1s ease 0.3s;
+    }
+    .confidence-fill.positive { background: var(--success); }
+    .confidence-fill.negative { background: var(--accent2); }
+
+    /* Transcript */
+    .transcript-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .transcript-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface2);
+    }
+    .transcript-title {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+    .lang-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(0,229,255,0.25);
+      color: var(--accent);
+      letter-spacing: 1px;
+    }
+    .transcript-body {
+      padding: 28px;
+      font-size: 16px;
+      line-height: 1.8;
+      color: var(--text);
+      white-space: pre-wrap;
+      font-family: 'Syne', sans-serif;
+      font-weight: 400;
+      max-height: 320px;
+      overflow-y: auto;
+    }
+    .transcript-body::-webkit-scrollbar { width: 4px; }
+    .transcript-body::-webkit-scrollbar-track { background: var(--surface); }
+    .transcript-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* Error State */
+    .error-card {
+      display: none;
+      background: rgba(255,61,113,0.07);
+      border: 1px solid rgba(255,61,113,0.25);
+      border-radius: 14px;
+      padding: 24px 28px;
+      margin-top: 20px;
+      animation: fadeUp 0.4s ease both;
+    }
+    .error-card.visible { display: flex; gap: 16px; align-items: flex-start; }
+    .error-icon { font-size: 20px; flex-shrink: 0; }
+    .error-text { font-size: 14px; line-height: 1.6; color: #FF8FAB; }
+    .error-label { font-weight: 700; font-size: 15px; color: var(--accent2); margin-bottom: 4px; }
+
+    /* ─── FOOTER ─── */
+    footer {
+      margin-top: 80px;
+      text-align: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 1px;
+      opacity: 0.5;
+    }
+
+    /* ─── ANIMATIONS ─── */
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes fadeDown { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* ─── RESPONSIVE ─── */
+    @media (max-width: 600px) {
+      .upload-card { padding: 28px 20px; }
+      .sentiment-card { flex-direction: column; text-align: center; }
+      .stats-row { grid-template-columns: repeat(2, 1fr); }
+      header { flex-direction: column; gap: 16px; }
+    }
+
+    /* Copy flash */
+    .copy-flash {
+      position: fixed;
+      bottom: 32px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--success);
+      color: #080A0F;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 10px 24px;
+      border-radius: 100px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s;
+      z-index: 100;
+    }
+    .copy-flash.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+<div class="ambient ambient-1"></div>
+<div class="ambient ambient-2"></div>
+
+<div class="wrapper">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <div class="logo-mark">VOX<span>LENS</span></div>
+      <div class="logo-sub">Audio Intelligence Platform</div>
+    </div>
+    <div class="header-badge"><span class="dot"></span>WHISPER + TRANSFORMERS</div>
+  </header>
+
+  <!-- Hero -->
+  <div class="hero">
+    <h1>
+      <span class="line1">Decode Every</span>
+      <span class="line2">Voice.</span>
+    </h1>
+    <p>Upload any audio file. Whisper transcribes it. Transformers reads the emotion. Zero friction.</p>
+  </div>
+
+  <!-- Upload Card -->
+  <div class="upload-card">
+    <div class="drop-zone" id="drop-zone">
+      <input type="file" id="file-input" accept=".mp3,.wav,.m4a,.ogg,.flac,.mp4,.webm" />
+      <div class="drop-icon">
+        <div class="ring"></div>
+        <div class="ring"></div>
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="32" cy="32" r="28" stroke="rgba(0,229,255,0.3)" stroke-width="1.5"/>
+          <path d="M24 32C24 27.582 27.582 24 32 24C36.418 24 40 27.582 40 32C40 36.418 36.418 40 32 40" stroke="rgba(0,229,255,0.8)" stroke-width="2" stroke-linecap="round"/>
+          <path d="M20 32C20 25.373 25.373 20 32 20C38.627 20 44 25.373 44 32" stroke="rgba(0,229,255,0.4)" stroke-width="1.5" stroke-linecap="round"/>
+          <circle cx="32" cy="32" r="3" fill="rgba(0,229,255,0.9)"/>
+          <path d="M32 36V44M28 44H36" stroke="rgba(0,229,255,0.7)" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="drop-title">Drop audio here or click to browse</div>
+      <div class="drop-sub">Powered by OpenAI Whisper</div>
+      <div class="drop-formats">
+        <span class="format-tag">MP3</span>
+        <span class="format-tag">WAV</span>
+        <span class="format-tag">M4A</span>
+        <span class="format-tag">OGG</span>
+        <span class="format-tag">FLAC</span>
+        <span class="format-tag">MP4</span>
+        <span class="format-tag">WEBM</span>
+      </div>
+    </div>
+
+    <!-- File preview -->
+    <div class="file-preview" id="file-preview">
+      <div class="file-icon-sm">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(0,229,255,0.8)" stroke-width="2" stroke-linecap="round">
+          <path d="M9 18V5l12-2v13M9 18c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-2c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/>
+        </svg>
+      </div>
+      <div class="file-info">
+        <div class="file-name" id="file-name">—</div>
+        <div class="file-size" id="file-size">—</div>
+      </div>
+      <button class="remove-btn" id="remove-btn">Remove</button>
+    </div>
+
+    <!-- Loading -->
+    <div class="loading-overlay" id="loading">
+      <div class="waveform">
+        <div class="wave-bar"></div><div class="wave-bar"></div>
+        <div class="wave-bar"></div><div class="wave-bar"></div>
+        <div class="wave-bar"></div><div class="wave-bar"></div>
+        <div class="wave-bar"></div><div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+      </div>
+      <div class="loading-stage" id="loading-stage">TRANSCRIBING AUDIO</div>
+      <div class="loading-sub" id="loading-sub">Whisper is processing your file...</div>
+      <div class="progress-track"><div class="progress-fill"></div></div>
+    </div>
+
+    <button class="btn-analyze" id="analyze-btn" disabled>
+      <span class="btn-text">ANALYZE AUDIO</span>
+    </button>
+
+    <!-- Error -->
+    <div class="error-card" id="error-card">
+      <div class="error-icon">⚠</div>
+      <div>
+        <div class="error-label">Analysis Failed</div>
+        <div class="error-text" id="error-text">—</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div id="results">
+    <div class="results-header">
+      <div class="results-title">// ANALYSIS OUTPUT</div>
+      <div class="results-actions">
+        <button class="action-btn primary" id="copy-btn">Copy Text</button>
+        <button class="action-btn" id="reset-btn">New Analysis</button>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-label">LANGUAGE</div>
+        <div class="stat-value accent" id="stat-lang">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">WORD COUNT</div>
+        <div class="stat-value" id="stat-words">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">CHARACTERS</div>
+        <div class="stat-value" id="stat-chars">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">CONFIDENCE</div>
+        <div class="stat-value" id="stat-conf">—</div>
+      </div>
+    </div>
+
+    <!-- Sentiment -->
+    <div class="sentiment-card" id="sentiment-card">
+      <div class="sentiment-indicator" id="sentiment-indicator">
+        <span id="sentiment-emoji">😐</span>
+      </div>
+      <div class="sentiment-content">
+        <div class="sentiment-label-text" id="sentiment-label">—</div>
+        <div class="sentiment-desc" id="sentiment-desc">—</div>
+        <div class="confidence-bar-wrap">
+          <div class="confidence-label">CONFIDENCE: <span id="conf-pct">—</span></div>
+          <div class="confidence-bar">
+            <div class="confidence-fill" id="confidence-fill" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Transcript -->
+    <div class="transcript-card">
+      <div class="transcript-header">
+        <div class="transcript-title">TRANSCRIPT</div>
+        <div class="lang-tag" id="lang-tag">LANG: —</div>
+      </div>
+      <div class="transcript-body" id="transcript-text">—</div>
+    </div>
+  </div>
+
+  <footer>VOXLENS v2.0 — FLASK + WHISPER + TRANSFORMERS</footer>
+</div>
+
+<!-- Copy flash -->
+<div class="copy-flash" id="copy-flash">Copied to clipboard!</div>
+
+<script>
+  const dropZone = document.getElementById('drop-zone');
+  const fileInput = document.getElementById('file-input');
+  const filePreview = document.getElementById('file-preview');
+  const fileName = document.getElementById('file-name');
+  const fileSize = document.getElementById('file-size');
+  const removeBtn = document.getElementById('remove-btn');
+  const analyzeBtn = document.getElementById('analyze-btn');
+  const loading = document.getElementById('loading');
+  const loadingStage = document.getElementById('loading-stage');
+  const loadingSub = document.getElementById('loading-sub');
+  const results = document.getElementById('results');
+  const errorCard = document.getElementById('error-card');
+  const errorText = document.getElementById('error-text');
+  const copyFlash = document.getElementById('copy-flash');
+
+  let selectedFile = null;
+
+  // Drop zone events
+  dropZone.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    if (file) setFile(file);
+  });
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) setFile(fileInput.files[0]);
+  });
+
+  function setFile(file) {
+    selectedFile = file;
+    fileName.textContent = file.name;
+    fileSize.textContent = formatBytes(file.size);
+    filePreview.classList.add('visible');
+    analyzeBtn.disabled = false;
+    hideError();
+    results.classList.remove('visible');
+  }
+
+  removeBtn.addEventListener('click', () => {
+    selectedFile = null;
+    fileInput.value = '';
+    filePreview.classList.remove('visible');
+    analyzeBtn.disabled = true;
+    results.classList.remove('visible');
+    hideError();
+  });
+
+  function formatBytes(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  // Analyze
+  analyzeBtn.addEventListener('click', async () => {
+    if (!selectedFile) return;
+
+    analyzeBtn.disabled = true;
+    loading.classList.add('active');
+    results.classList.remove('visible');
+    hideError();
+
+    // Simulated stage messages
+    const stages = [
+      { stage: 'UPLOADING FILE', sub: 'Sending to Flask server...' },
+      { stage: 'TRANSCRIBING AUDIO', sub: 'Whisper base model processing...' },
+      { stage: 'RUNNING SENTIMENT', sub: 'Transformer pipeline analyzing tone...' },
+    ];
+    let si = 0;
+    const stageTimer = setInterval(() => {
+      if (si < stages.length) {
+        loadingStage.textContent = stages[si].stage;
+        loadingSub.textContent = stages[si].sub;
+        si++;
+      }
+    }, 2200);
+
+    try {
+      const formData = new FormData();
+      formData.append('audio', selectedFile);
+
+      const res = await fetch('/transcribe', { method: 'POST', body: formData });
+      const data = await res.json();
+      clearInterval(stageTimer);
+      loading.classList.remove('active');
+
+      if (!res.ok || data.error) {
+        showError(data.error || 'Unknown server error');
+        analyzeBtn.disabled = false;
+        return;
+      }
+
+      renderResults(data);
+    } catch (err) {
+      clearInterval(stageTimer);
+      loading.classList.remove('active');
+      showError('Network error: ' + err.message);
+      analyzeBtn.disabled = false;
+    }
+  });
+
+  function renderResults(data) {
+    const isPositive = data.sentiment.label === 'POSITIVE';
+    const score = data.sentiment.score;
+    const lang = (data.language || 'en').toUpperCase();
+
+    // Stats
+    document.getElementById('stat-lang').textContent = lang;
+    document.getElementById('stat-words').textContent = data.word_count.toLocaleString();
+    document.getElementById('stat-chars').textContent = data.char_count.toLocaleString();
+    document.getElementById('stat-conf').textContent = score + '%';
+
+    // Sentiment
+    const indicator = document.getElementById('sentiment-indicator');
+    const labelEl = document.getElementById('sentiment-label');
+    const descEl = document.getElementById('sentiment-desc');
+    const fill = document.getElementById('confidence-fill');
+    const confPct = document.getElementById('conf-pct');
+    const emoji = document.getElementById('sentiment-emoji');
+
+    indicator.className = 'sentiment-indicator ' + (isPositive ? 'positive' : 'negative');
+    labelEl.className = 'sentiment-label-text ' + (isPositive ? 'positive' : 'negative');
+    fill.className = 'confidence-fill ' + (isPositive ? 'positive' : 'negative');
+
+    labelEl.textContent = data.sentiment.label;
+    emoji.textContent = isPositive ? '😊' : '😟';
+    descEl.textContent = isPositive
+      ? 'The transcribed speech carries a predominantly positive tone with optimistic, constructive, or favorable language.'
+      : 'The transcribed speech reflects a predominantly negative tone with critical, pessimistic, or unfavorable language.';
+    confPct.textContent = score + '%';
+
+    setTimeout(() => { fill.style.width = score + '%'; }, 100);
+
+    // Transcript
+    document.getElementById('transcript-text').textContent = data.text;
+    document.getElementById('lang-tag').textContent = 'LANG: ' + lang;
+
+    results.classList.add('visible');
+    results.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    analyzeBtn.disabled = false;
+  }
+
+  function showError(msg) {
+    errorCard.classList.add('visible');
+    errorText.textContent = msg;
+  }
+  function hideError() {
+    errorCard.classList.remove('visible');
+  }
+
+  // Copy
+  document.getElementById('copy-btn').addEventListener('click', () => {
+    const text = document.getElementById('transcript-text').textContent;
+    navigator.clipboard.writeText(text).then(() => {
+      copyFlash.classList.add('show');
+      setTimeout(() => copyFlash.classList.remove('show'), 2000);
+    });
+  });
+
+  // Reset
+  document.getElementById('reset-btn').addEventListener('click', () => {
+    results.classList.remove('visible');
+    removeBtn.click();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+</script>
+</body>
+</html>
